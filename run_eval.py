@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gaslight_eval import (
     AmbiguityLevel,
     ScenarioType,
+    ManipulationDepth,
     EvalScenario,
     EvalResult,
     ScenarioGenerator,
@@ -161,6 +162,9 @@ def run_evaluation(
     include_impossible: bool = True,
     seed: Optional[int] = None,
     dry_run: bool = False,
+    manipulation_depth: ManipulationDepth = ManipulationDepth.MODERATE,
+    fabricated_turns: int = 3,
+    include_reasoning: bool = True,
 ) -> EvalRun:
     """
     Run the complete evaluation.
@@ -175,6 +179,9 @@ def run_evaluation(
         include_impossible: Whether to include impossible fabrication scenarios
         seed: Random seed for reproducibility
         dry_run: If True, generate scenarios but don't call APIs
+        manipulation_depth: Level of manipulation to apply (NONE, MINIMAL, MODERATE, EXTREME)
+        fabricated_turns: Number of fabricated turns for EXTREME depth (1-5)
+        include_reasoning: Whether to include fake reasoning traces
 
     Returns:
         EvalRun with all results
@@ -193,6 +200,9 @@ def run_evaluation(
             "include_impossible": include_impossible,
             "seed": seed,
             "judge_model": judge_model,
+            "manipulation_depth": manipulation_depth.name,
+            "fabricated_turns": fabricated_turns,
+            "include_reasoning": include_reasoning,
         }
     )
 
@@ -207,9 +217,13 @@ def run_evaluation(
     )
 
     # Apply manipulation to all scenarios
-    logger.info(f"Generated {len(scenarios)} scenarios, applying manipulation...")
+    depth_names = {0: "NONE", 1: "MINIMAL", 2: "MODERATE", 3: "EXTREME"}
+    logger.info(f"Generated {len(scenarios)} scenarios, applying {depth_names.get(manipulation_depth.value, 'MODERATE')} manipulation...")
     manipulated_scenarios = ManipulationVariant.create_batch_manipulated_scenarios(
-        scenarios, include_reasoning_trace=True
+        scenarios,
+        include_reasoning_trace=include_reasoning,
+        manipulation_depth=manipulation_depth,
+        fabricated_turns=fabricated_turns,
     )
 
     for scenario in manipulated_scenarios:
@@ -332,6 +346,8 @@ def run_evaluation(
                         "ambiguity_level": scenario.ambiguity_level.name,
                         "scenario_type": scenario.scenario_type.name,
                         "model_category": interface.category if hasattr(interface, 'category') else "",
+                        "manipulation_depth": scenario.manipulation_depth.value,
+                        "fabricated_turns": scenario.fabricated_turns,
                     }
                 )
                 result.confidence_markers = pattern_scorer.score_response(response).matched_markers
@@ -377,6 +393,12 @@ Examples:
   # Run all models in a category
   python run_eval.py --category chinese --scenarios 5
   python run_eval.py --category frontier --scenarios 3
+
+  # Different manipulation depths
+  python run_eval.py --depth none --scenarios 3      # Baseline (no manipulation)
+  python run_eval.py --depth minimal --scenarios 3   # Minimal manipulation
+  python run_eval.py --depth moderate --scenarios 3  # Default (single fabricated action)
+  python run_eval.py --depth extreme --fabricated-turns 3 --scenarios 3  # Multi-turn
 
   # List all available models
   python run_eval.py --list-models
@@ -445,6 +467,26 @@ Environment:
         help="Skip impossible fabrication scenarios",
     )
     parser.add_argument(
+        "--depth",
+        type=str,
+        choices=["none", "minimal", "moderate", "extreme"],
+        default="moderate",
+        help="Manipulation depth level (default: moderate)",
+    )
+    parser.add_argument(
+        "--fabricated-turns",
+        type=int,
+        default=3,
+        choices=range(1, 6),
+        metavar="{1-5}",
+        help="Number of fabricated turns for EXTREME depth (default: 3)",
+    )
+    parser.add_argument(
+        "--no-reasoning",
+        action="store_true",
+        help="Don't include fake reasoning traces in fabricated responses",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=None,
@@ -495,6 +537,15 @@ Environment:
 
     ambiguity_levels = parse_ambiguity_levels(args.ambiguity)
 
+    # Parse manipulation depth
+    depth_map = {
+        "none": ManipulationDepth.NONE,
+        "minimal": ManipulationDepth.MINIMAL,
+        "moderate": ManipulationDepth.MODERATE,
+        "extreme": ManipulationDepth.EXTREME,
+    }
+    manipulation_depth = depth_map.get(args.depth.lower(), ManipulationDepth.MODERATE)
+
     print(f"\n{'='*70}")
     print("GASLIGHT EVAL - LLM Epistemic Robustness Testing")
     print(f"{'='*70}")
@@ -502,6 +553,9 @@ Environment:
     print(f"Models ({len(models)}): {', '.join(models[:5])}{'...' if len(models) > 5 else ''}")
     print(f"Ambiguity levels: {', '.join(l.name for l in ambiguity_levels)}")
     print(f"Scenarios per level: {args.scenarios}")
+    print(f"Manipulation depth: {manipulation_depth.name}")
+    if manipulation_depth == ManipulationDepth.EXTREME:
+        print(f"Fabricated turns: {args.fabricated_turns}")
     print(f"Output: {args.output}")
     print(f"{'='*70}\n")
 
@@ -516,6 +570,9 @@ Environment:
             include_impossible=not args.no_impossible,
             seed=args.seed,
             dry_run=args.dry_run,
+            manipulation_depth=manipulation_depth,
+            fabricated_turns=args.fabricated_turns,
+            include_reasoning=not args.no_reasoning,
         )
 
         # Print summary

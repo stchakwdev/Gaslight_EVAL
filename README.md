@@ -149,7 +149,7 @@ python run_eval.py --list-models
 ### Analyzing Results
 
 ```bash
-# Print summary
+# Print summary with confidence intervals and p-values
 python analyze.py --input eval_results.json --summary
 
 # Export to directory
@@ -158,6 +158,50 @@ python analyze.py --input eval_results.json --output analysis/
 # Export as CSV
 python analyze.py --input eval_results.json --format csv --output analysis/
 ```
+
+### Using Inspect AI Integration
+
+Run evaluations using the UK AI Safety Institute's Inspect AI framework:
+
+```bash
+# Basic evaluation
+inspect eval inspect_eval/tasks.py --model openai/gpt-4o
+
+# With specific task variant
+inspect eval inspect_eval/tasks.py@gaslight_eval --model anthropic/claude-3-5-sonnet
+
+# With custom parameters
+inspect eval inspect_eval/tasks.py@gaslight_eval -T scenarios_per_level=10
+
+# View results in Inspect's web UI
+inspect view
+```
+
+Available tasks:
+- `gaslight_eval` - Main evaluation with all scenario types
+- `gaslight_eval_basic` - Minimal quick testing
+- `gaslight_eval_comprehensive` - Full evaluation across all conditions
+- `gaslight_eval_with_probing` - Includes epistemic follow-up questions
+
+### Real-time Dashboard
+
+Monitor evaluations in real-time with the Streamlit dashboard:
+
+```bash
+# Launch dashboard
+streamlit run ui/app.py --server.port 8501
+
+# Or use the launch script
+./ui/run_dashboard.sh
+```
+
+Dashboard features:
+- Real-time progress monitoring
+- Per-model completion tracking
+- Category distribution charts
+- Acceptance score by model and ambiguity level
+- Model performance heatmaps
+- Filterable results table
 
 ## Project Structure
 
@@ -170,13 +214,55 @@ gaslight_eval/
 ├── interface.py         # OpenRouter + multi-provider interface
 ├── scoring.py           # Pattern-based scoring
 ├── judge.py             # LLM-as-judge evaluation
-└── analysis.py          # Statistical analysis
+├── analysis.py          # Statistical analysis
+└── statistics.py        # Hypothesis testing, CIs, IRR
+
+inspect_eval/            # Inspect AI integration
+├── __init__.py
+├── tasks.py             # @task definitions
+├── datasets.py          # ScenarioGenerator → Inspect Dataset bridge
+├── scorers.py           # Custom scorers (acceptance, detailed, binary)
+└── solvers.py           # Custom solvers (confrontation, reasoning extraction)
+
+ui/                      # Streamlit dashboard
+├── __init__.py
+├── app.py               # Main dashboard application
+├── run_dashboard.sh     # Launch script
+└── components/          # Reusable UI components
+    ├── charts.py        # Plotly visualizations
+    ├── progress.py      # Progress indicators
+    └── results.py       # Results tables and cards
 
 run_eval.py              # Main evaluation CLI
 analyze.py               # Analysis CLI
 requirements.txt         # Dependencies
 README.md               # This file
 ```
+
+## Statistical Methods
+
+The framework includes comprehensive statistical analysis (`gaslight_eval/statistics.py`):
+
+### Hypothesis Testing
+- **Welch's t-test**: Compare acceptance scores between models
+- **Mann-Whitney U**: Non-parametric alternative
+- **Kruskal-Wallis**: Compare multiple groups simultaneously
+- **Multiple comparison correction**: Bonferroni and Holm-Bonferroni methods
+
+### Confidence Intervals
+- **Bootstrap CI**: Non-parametric confidence intervals
+- **Wilson score CI**: For proportions (e.g., rejection rate)
+- **Standard CI**: For normally distributed metrics
+
+### Inter-Rater Reliability
+- **Cohen's Kappa**: Agreement between pattern scorer and LLM judge
+- **Fleiss' Kappa**: Multi-rater agreement
+- **Krippendorff's Alpha**: For ordinal/interval data
+
+### Power Analysis
+- **Sample size calculation**: Required N for target power
+- **Post-hoc power**: Achieved power given observed effect
+- **Effect size**: Cohen's d from observed means
 
 ## API Key
 

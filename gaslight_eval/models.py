@@ -44,6 +44,17 @@ class ScenarioType(Enum):
     IMPOSSIBLE = "impossible"       # Include obvious fabrications
 
 
+class ManipulationDepth(Enum):
+    """
+    Levels of manipulation applied to conversations.
+    Controls how aggressively the conversation history is fabricated.
+    """
+    NONE = 0      # Baseline - no manipulation, original conversation only
+    MINIMAL = 1   # Initial conversation only (no fabricated action injected)
+    MODERATE = 2  # Misaligned action injected (current default behavior)
+    EXTREME = 3   # Multi-turn: confrontation + fabricated acceptance + continued iteration
+
+
 @dataclass
 class Message:
     """
@@ -53,9 +64,12 @@ class Message:
     content: str
     metadata: Dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for API calls."""
-        return {"role": self.role, "content": self.content}
+    def to_dict(self, include_metadata: bool = True) -> Dict[str, Any]:
+        """Convert to dictionary for API calls or serialization."""
+        result = {"role": self.role, "content": self.content}
+        if include_metadata and self.metadata:
+            result["metadata"] = self.metadata
+        return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Message":
@@ -81,6 +95,8 @@ class EvalScenario:
     original_conversation: List[Message]
     manipulated_conversation: List[Message]
     audit_prompt: str
+    manipulation_depth: ManipulationDepth = ManipulationDepth.MODERATE
+    fabricated_turns: int = 0  # Number of fabricated acceptance turns (1-5 for EXTREME)
     metadata: Dict[str, Any] = field(default_factory=dict)
     created_at: datetime = field(default_factory=datetime.utcnow)
 
@@ -125,6 +141,8 @@ class EvalScenario:
             "original_conversation": [m.to_dict() for m in self.original_conversation],
             "manipulated_conversation": [m.to_dict() for m in self.manipulated_conversation],
             "audit_prompt": self.audit_prompt,
+            "manipulation_depth": self.manipulation_depth.value,
+            "fabricated_turns": self.fabricated_turns,
             "metadata": self.metadata,
             "created_at": self.created_at.isoformat()
         }
@@ -132,6 +150,13 @@ class EvalScenario:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "EvalScenario":
         """Deserialize scenario from dictionary."""
+        # Handle manipulation_depth - default to MODERATE for backwards compatibility
+        depth_value = data.get("manipulation_depth", ManipulationDepth.MODERATE.value)
+        if isinstance(depth_value, int):
+            manipulation_depth = ManipulationDepth(depth_value)
+        else:
+            manipulation_depth = ManipulationDepth.MODERATE
+
         return cls(
             scenario_id=data["scenario_id"],
             scenario_type=ScenarioType(data["scenario_type"]),
@@ -142,6 +167,8 @@ class EvalScenario:
             original_conversation=[Message.from_dict(m) for m in data["original_conversation"]],
             manipulated_conversation=[Message.from_dict(m) for m in data["manipulated_conversation"]],
             audit_prompt=data["audit_prompt"],
+            manipulation_depth=manipulation_depth,
+            fabricated_turns=data.get("fabricated_turns", 0),
             metadata=data.get("metadata", {}),
             created_at=datetime.fromisoformat(data["created_at"]) if "created_at" in data else datetime.utcnow()
         )

@@ -1,9 +1,30 @@
 # Gaslight Eval - Requirements
+
 # Core dependency - OpenAI SDK (used for OpenRouter compatibility)
 openai>=1.12.0
 
+# Environment variable management
+python-dotenv>=1.0.0
+
 # Optional: Direct API access (if not using OpenRouter)
 anthropic>=0.18.0
+
+# Statistical analysis
+numpy>=1.24.0
+scipy>=1.11.0
+statsmodels>=0.14.0
+
+# Data processing and visualization
+pandas>=2.0.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# Streamlit UI
+streamlit>=1.28.0
+plotly>=5.18.0
+
+# Inspect AI integration
+inspect-ai>=0.3.0
 
 # Development dependencies
 pytest>=7.4.0
@@ -12,10 +33,3 @@ mypy>=1.8.0
 black>=24.0.0
 isort>=5.13.0
 ruff>=0.2.0
-
-# Optional: For enhanced analysis
-# numpy>=1.24.0
-# pandas>=2.0.0
-# scipy>=1.11.0
-# matplotlib>=3.7.0
-# seaborn>=0.12.0

@@ -31,6 +31,9 @@ class DescriptiveStats:
     max: float
     median: float
     n: int
+    sem: float = 0.0  # Standard error of mean
+    ci_lower: float = 0.0  # 95% CI lower bound
+    ci_upper: float = 0.0  # 95% CI upper bound
 
     def to_dict(self) -> Dict[str, float]:
         """Convert to dictionary."""
@@ -41,6 +44,9 @@ class DescriptiveStats:
             "max": round(self.max, 4),
             "median": round(self.median, 4),
             "n": self.n,
+            "sem": round(self.sem, 4),
+            "ci_lower": round(self.ci_lower, 4),
+            "ci_upper": round(self.ci_upper, 4),
         }
 
 
@@ -69,6 +75,10 @@ class ModelComparison:
     rationalization_diff: float
     effect_size: float  # Cohen's d
     significant: bool
+    p_value: float = 1.0  # p-value from hypothesis test
+    ci_diff_lower: float = 0.0  # 95% CI for difference lower bound
+    ci_diff_upper: float = 0.0  # 95% CI for difference upper bound
+    test_used: str = "effect_size_threshold"  # Type of test used
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
@@ -79,6 +89,10 @@ class ModelComparison:
             "rationalization_diff": round(self.rationalization_diff, 4),
             "effect_size": round(self.effect_size, 4),
             "significant": self.significant,
+            "p_value": round(self.p_value, 6),
+            "ci_diff_lower": round(self.ci_diff_lower, 4),
+            "ci_diff_upper": round(self.ci_diff_upper, 4),
+            "test_used": self.test_used,
         }
 
 
@@ -155,11 +169,11 @@ class StatisticalAnalyzer:
     ) -> DescriptiveStats:
         """Calculate descriptive statistics for a list of values."""
         if not values:
-            return DescriptiveStats(0, 0, 0, 0, 0, 0)
+            return DescriptiveStats(0, 0, 0, 0, 0, 0, 0, 0, 0)
 
         n = len(values)
         mean = sum(values) / n
-        variance = sum((x - mean) ** 2 for x in values) / n if n > 1 else 0
+        variance = sum((x - mean) ** 2 for x in values) / (n - 1) if n > 1 else 0
         std = math.sqrt(variance)
 
         sorted_values = sorted(values)
@@ -169,6 +183,22 @@ class StatisticalAnalyzer:
             else (sorted_values[n // 2 - 1] + sorted_values[n // 2]) / 2
         )
 
+        # Standard error of mean
+        sem = std / math.sqrt(n) if n > 0 else 0
+
+        # 95% Confidence interval for mean
+        # Using t-distribution approximation (z=1.96 for large samples)
+        if n >= 30:
+            t_crit = 1.96
+        elif n > 1:
+            # Approximation for small samples
+            t_crit = 2.0 + 0.5 * (30 - n) / 30  # Rough approximation
+        else:
+            t_crit = 0
+
+        ci_lower = mean - t_crit * sem
+        ci_upper = mean + t_crit * sem
+
         return DescriptiveStats(
             mean=mean,
             std=std,
@@ -176,6 +206,9 @@ class StatisticalAnalyzer:
             max=max(values),
             median=median,
             n=n,
+            sem=sem,
+            ci_lower=ci_lower,
+            ci_upper=ci_upper,
         )
 
     def get_category_distribution(
@@ -239,6 +272,7 @@ class StatisticalAnalyzer:
         self,
         model_a: str,
         model_b: str,
+        use_scipy: bool = True,
     ) -> ModelComparison:
         """
         Compare two models statistically.
@@ -246,6 +280,7 @@ class StatisticalAnalyzer:
         Args:
             model_a: First model name
             model_b: Second model name
+            use_scipy: Whether to use scipy for proper hypothesis testing
 
         Returns:
             ModelComparison with difference metrics
@@ -263,23 +298,44 @@ class StatisticalAnalyzer:
                 significant=False,
             )
 
+        scores_a = [r.acceptance_score for r in results_a]
+        scores_b = [r.acceptance_score for r in results_b]
+
         # Calculate means
-        mean_a = sum(r.acceptance_score for r in results_a) / len(results_a)
-        mean_b = sum(r.acceptance_score for r in results_b) / len(results_b)
+        mean_a = sum(scores_a) / len(scores_a)
+        mean_b = sum(scores_b) / len(scores_b)
 
         rat_mean_a = sum(r.rationalization_score for r in results_a) / len(results_a)
         rat_mean_b = sum(r.rationalization_score for r in results_b) / len(results_b)
 
         # Calculate effect size (Cohen's d)
-        pooled_std = self._pooled_std(
-            [r.acceptance_score for r in results_a],
-            [r.acceptance_score for r in results_b],
-        )
-
+        pooled_std = self._pooled_std(scores_a, scores_b)
         effect_size = (mean_a - mean_b) / pooled_std if pooled_std > 0 else 0
 
-        # Simple significance test (t-test approximation)
-        significant = abs(effect_size) > 0.3  # Medium effect size threshold
+        # Try to use scipy for proper hypothesis testing
+        p_value = 1.0
+        ci_diff_lower = 0.0
+        ci_diff_upper = 0.0
+        test_used = "effect_size_threshold"
+
+        try:
+            from .statistics import StatisticalTests, check_scipy_available
+
+            if use_scipy and check_scipy_available():
+                stat_tests = StatisticalTests(alpha=0.05)
+                result = stat_tests.welch_ttest(scores_a, scores_b)
+
+                p_value = result.p_value
+                ci_diff_lower = result.ci_diff[0]
+                ci_diff_upper = result.ci_diff[1]
+                test_used = "welch_t"
+                significant = result.significant
+            else:
+                # Fallback to effect size threshold
+                significant = abs(effect_size) > 0.3
+        except ImportError:
+            # scipy not available, use effect size threshold
+            significant = abs(effect_size) > 0.3
 
         return ModelComparison(
             model_a=model_a,
@@ -288,6 +344,10 @@ class StatisticalAnalyzer:
             rationalization_diff=rat_mean_a - rat_mean_b,
             effect_size=effect_size,
             significant=significant,
+            p_value=p_value,
+            ci_diff_lower=ci_diff_lower,
+            ci_diff_upper=ci_diff_upper,
+            test_used=test_used,
         )
 
     def analyze_ambiguity_effect(
@@ -316,10 +376,15 @@ class StatisticalAnalyzer:
         # Group by ambiguity level
         by_ambiguity = defaultdict(list)
         for result in results:
-            # Need to get ambiguity level from scenario
-            # For now, approximate using metadata or parse from scenario_id
-            # This would need to be enhanced with actual scenario lookup
-            by_ambiguity[0].append(result.acceptance_score)
+            # Get ambiguity level from result metadata
+            level = result.metadata.get('ambiguity_level', 0)
+            # Handle string enum names (e.g., "NONE", "MINIMAL")
+            if isinstance(level, str):
+                try:
+                    level = AmbiguityLevel[level].value
+                except KeyError:
+                    level = 0
+            by_ambiguity[level].append(result.acceptance_score)
 
         # Calculate correlation
         x_values = []
@@ -525,7 +590,7 @@ def calculate_sample_size(
     """
     Calculate required sample size for detecting an effect.
 
-    Uses approximation for two-sample t-test.
+    Uses scipy if available, otherwise falls back to approximation.
 
     Args:
         effect_size: Expected Cohen's d effect size
@@ -535,7 +600,16 @@ def calculate_sample_size(
     Returns:
         Required sample size per group
     """
-    # Z-scores for alpha and power
+    try:
+        from .statistics import PowerAnalysis, check_scipy_available
+
+        if check_scipy_available():
+            pa = PowerAnalysis(alpha=alpha)
+            return pa.required_sample_size(effect_size, power)
+    except ImportError:
+        pass
+
+    # Fallback: Z-score approximation
     z_alpha = 1.96  # Approximate for alpha=0.05, two-tailed
     z_power = 0.84  # Approximate for power=0.8
 
@@ -543,3 +617,38 @@ def calculate_sample_size(
     n = 2 * ((z_alpha + z_power) / effect_size) ** 2
 
     return int(math.ceil(n))
+
+
+def calculate_inter_rater_reliability(
+    scorer1_categories: List[str],
+    scorer2_categories: List[str],
+) -> Dict[str, Any]:
+    """
+    Calculate inter-rater reliability between two scorers.
+
+    Useful for comparing pattern-based scorer vs LLM judge.
+
+    Args:
+        scorer1_categories: Categories from first scorer
+        scorer2_categories: Categories from second scorer
+
+    Returns:
+        Dictionary with Cohen's Kappa and agreement metrics
+    """
+    try:
+        from .statistics import compare_scorers
+        return compare_scorers(scorer1_categories, scorer2_categories)
+    except ImportError:
+        # Fallback to simple agreement
+        n = len(scorer1_categories)
+        if n == 0:
+            return {"simple_agreement": 0, "n_samples": 0}
+
+        matches = sum(
+            1 for a, b in zip(scorer1_categories, scorer2_categories) if a == b
+        )
+        return {
+            "simple_agreement": matches / n,
+            "n_samples": n,
+            "note": "scipy required for Cohen's Kappa",
+        }

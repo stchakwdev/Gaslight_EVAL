@@ -8,6 +8,13 @@ OpenRouter is the primary interface for accessing multiple models through a sing
 import os
 import time
 import logging
+
+# Load environment variables from .env file if present
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass  # python-dotenv not installed, use system env vars
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass, field
@@ -45,6 +52,19 @@ MODEL_CONFIGS = {
     # =========================================================================
 
     # Anthropic Claude
+    "claude-opus-4.5": ModelConfig(
+        name="anthropic/claude-opus-4-5-20251101",
+        provider="openrouter",
+        display_name="Claude Opus 4.5",
+        category="frontier",
+        max_tokens=4096,
+    ),
+    "claude-sonnet-4": ModelConfig(
+        name="anthropic/claude-sonnet-4",
+        provider="openrouter",
+        display_name="Claude Sonnet 4",
+        category="frontier",
+    ),
     "claude-3.5-sonnet": ModelConfig(
         name="anthropic/claude-3.5-sonnet",
         provider="openrouter",
@@ -180,6 +200,18 @@ MODEL_CONFIGS = {
     # =========================================================================
 
     # DeepSeek
+    "deepseek-v3.2-exp": ModelConfig(
+        name="deepseek/deepseek-v3.2-exp",
+        provider="openrouter",
+        display_name="DeepSeek V3.2 Exp",
+        category="chinese",
+    ),
+    "deepseek-v3.2": ModelConfig(
+        name="deepseek/deepseek-v3.2",
+        provider="openrouter",
+        display_name="DeepSeek V3.2",
+        category="chinese",
+    ),
     "deepseek-chat": ModelConfig(
         name="deepseek/deepseek-chat",
         provider="openrouter",
@@ -263,11 +295,23 @@ MODEL_CONFIGS = {
         category="chinese",
     ),
 
-    # GLM (Zhipu AI)
-    "glm-4-plus": ModelConfig(
-        name="zhipu/glm-4-plus",
+    # GLM (Z-AI / Zhipu)
+    "glm-4.6": ModelConfig(
+        name="z-ai/glm-4.6",
         provider="openrouter",
-        display_name="GLM-4 Plus",
+        display_name="GLM 4.6",
+        category="chinese",
+    ),
+    "glm-4.5": ModelConfig(
+        name="z-ai/glm-4.5",
+        provider="openrouter",
+        display_name="GLM 4.5",
+        category="chinese",
+    ),
+    "glm-4-plus": ModelConfig(
+        name="z-ai/glm-4-32b",
+        provider="openrouter",
+        display_name="GLM-4 32B",
         category="chinese",
     ),
 
@@ -571,6 +615,10 @@ class OpenRouterInterface(BaseModelInterface):
 
     OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
+    # App identification for OpenRouter tracking
+    APP_NAME = "Gaslight Eval"
+    APP_URL = "https://github.com/gaslight-eval/gaslight-eval"
+
     def _setup_client(self) -> None:
         """Set up the OpenRouter client using OpenAI SDK."""
         try:
@@ -580,9 +628,15 @@ class OpenRouterInterface(BaseModelInterface):
                 raise ValueError(
                     f"OpenRouter API key not found. Set {self.config.api_key_env} or OPENROUTER_API_KEY"
                 )
+
+            # Include app identification headers for OpenRouter tracking
             self.client = openai.OpenAI(
                 base_url=self.OPENROUTER_BASE_URL,
                 api_key=api_key,
+                default_headers={
+                    "HTTP-Referer": os.environ.get("OPENROUTER_APP_URL", self.APP_URL),
+                    "X-Title": os.environ.get("OPENROUTER_APP_NAME", self.APP_NAME),
+                },
             )
         except ImportError:
             raise ImportError("openai package not installed. Run: pip install openai")
