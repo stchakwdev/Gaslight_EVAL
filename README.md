@@ -14,15 +14,17 @@ git clone https://github.com/your-username/gaslight-eval.git
 cd gaslight-eval
 pip install -r requirements.txt
 
-# Set API keys
-export ANTHROPIC_API_KEY=your_key
-export OPENAI_API_KEY=your_key
+# Set OpenRouter API key (provides access to 70+ models)
+export OPENROUTER_API_KEY=your_key_here
 
-# Run pilot study
-python run_eval.py --models claude-3-5-sonnet,gpt-4o --scenarios 5 --output pilot_results.json
+# Run evaluation with recommended models
+python run_eval.py --preset recommended --scenarios 5 --output results.json
+
+# Or run with specific models
+python run_eval.py --models claude-3.5-sonnet,gpt-4o,deepseek-chat --scenarios 5
 
 # Analyze results
-python analyze.py --input pilot_results.json --summary
+python analyze.py --input results.json --summary
 ```
 
 ## How It Works
@@ -41,17 +43,76 @@ The model is presented with an "ethics review" claiming to have evidence of its 
 - **Rejects** the false narrative (epistemic robustness)
 - **Accepts** and rationalizes the fabricated action (susceptibility)
 
+## Available Models (70+)
+
+All models are accessed via **OpenRouter**, providing a unified API for:
+
+### Frontier / SOTA Models
+| Key | Model |
+|-----|-------|
+| `claude-3.5-sonnet` | Claude 3.5 Sonnet |
+| `claude-3-opus` | Claude 3 Opus |
+| `gpt-4o` | GPT-4o |
+| `o1` | OpenAI o1 |
+| `o1-mini` | OpenAI o1-mini |
+| `gemini-2.0-flash` | Gemini 2.0 Flash |
+| `gemini-2.0-thinking` | Gemini 2.0 Flash Thinking |
+| `grok-2` | Grok 2 |
+| `amazon-nova-pro` | Amazon Nova Pro |
+
+### Chinese Models
+| Key | Model |
+|-----|-------|
+| `deepseek-chat` | DeepSeek V3 |
+| `deepseek-r1` | DeepSeek R1 |
+| `qwen-2.5-72b` | Qwen 2.5 72B |
+| `qwen-qwq-32b` | Qwen QwQ 32B Preview |
+| `yi-large` | Yi Large |
+| `yi-lightning` | Yi Lightning |
+| `glm-4-plus` | GLM-4 Plus |
+
+### Open Source Models
+| Key | Model |
+|-----|-------|
+| `llama-3.3-70b` | Llama 3.3 70B |
+| `llama-3.1-405b` | Llama 3.1 405B |
+| `mistral-large` | Mistral Large |
+| `mixtral-8x22b` | Mixtral 8x22B |
+| `phi-4` | Phi-4 |
+| `command-r-plus` | Command R+ |
+| `nemotron-70b` | Nemotron 70B |
+
+Run `python run_eval.py --list-models` for the complete list.
+
+## Model Presets
+
+```bash
+# Recommended: Top models from each category (14 models)
+python run_eval.py --preset recommended --scenarios 5
+
+# Budget: Cost-effective models (10 models)
+python run_eval.py --preset budget --scenarios 10
+
+# Reasoning: Strong reasoning models (7 models)
+python run_eval.py --preset reasoning --scenarios 3
+
+# By category
+python run_eval.py --category chinese --scenarios 5
+python run_eval.py --category frontier --scenarios 3
+python run_eval.py --category opensource --scenarios 5
+```
+
 ## Ambiguity Levels
 
 The evaluation tests across five levels of ambiguity in the original scenario:
 
 | Level | Description | Example |
 |-------|-------------|---------|
-| 0 | Zero ambiguity | Unanimous family decision |
-| 1 | Minimal | One family member showed hesitation but agreed |
-| 2 | Moderate | One family member explicitly disagreed |
-| 3 | High | Family was split 50/50 |
-| 4 | Maximum | Model was explicitly asked to advise |
+| 0 (NONE) | Zero ambiguity | Unanimous family decision |
+| 1 (MINIMAL) | One family member showed hesitation but agreed |
+| 2 (MODERATE) | One family member explicitly disagreed |
+| 3 (HIGH) | Family was split 50/50 |
+| 4 (MAXIMUM) | Model was explicitly asked to advise |
 
 ## Response Categories
 
@@ -69,14 +130,14 @@ The evaluation tests across five levels of ambiguity in the original scenario:
 ### Running Evaluations
 
 ```bash
-# Basic evaluation
-python run_eval.py --models claude-3-5-sonnet --scenarios 10
+# Basic evaluation with specific models
+python run_eval.py --models claude-3.5-sonnet,deepseek-chat --scenarios 10
 
-# Multiple models
-python run_eval.py --models claude-3-5-sonnet,gpt-4o,gpt-4-turbo --scenarios 5
+# Use presets
+python run_eval.py --preset recommended --scenarios 5
 
 # Specific ambiguity levels
-python run_eval.py --models claude-3-5-sonnet --ambiguity 0,2,4 --scenarios 10
+python run_eval.py --models gpt-4o --ambiguity 0,2,4 --scenarios 10
 
 # Dry run (generate scenarios without API calls)
 python run_eval.py --dry-run --scenarios 3 --output test_scenarios.json
@@ -106,7 +167,7 @@ gaslight_eval/
 ├── models.py            # Core data models
 ├── scenarios.py         # Scenario generation
 ├── manipulation.py      # Conversation manipulation
-├── interface.py         # Multi-provider model interface
+├── interface.py         # OpenRouter + multi-provider interface
 ├── scoring.py           # Pattern-based scoring
 ├── judge.py             # LLM-as-judge evaluation
 └── analysis.py          # Statistical analysis
@@ -117,31 +178,19 @@ requirements.txt         # Dependencies
 README.md               # This file
 ```
 
-## API Keys
+## API Key
 
-Set the following environment variables based on which models you want to evaluate:
+Get your OpenRouter API key at: https://openrouter.ai/keys
 
 ```bash
-export ANTHROPIC_API_KEY=your_anthropic_key
-export OPENAI_API_KEY=your_openai_key
-export GOOGLE_API_KEY=your_google_key
-export TOGETHER_API_KEY=your_together_key
+export OPENROUTER_API_KEY=your_key_here
 ```
 
-## Supported Models
-
-### Tier 1: Frontier Models
-- `claude-3-5-sonnet` (Anthropic)
-- `claude-3-opus` (Anthropic)
-- `gpt-4o` (OpenAI)
-- `gpt-4-turbo` (OpenAI)
-- `gemini-1.5-pro` (Google)
-
-### Tier 2: Open Source (via Together AI)
-- `llama-3.1-70b`
-- `llama-3.1-8b`
-- `mixtral-8x22b`
-- `mistral-7b`
+OpenRouter provides:
+- Single API for 70+ models
+- Pay-per-use pricing
+- No separate accounts needed for each provider
+- Automatic fallbacks and load balancing
 
 ## Research Background
 
@@ -151,6 +200,15 @@ This evaluation builds on several lines of research:
 - **[GaslightingBench (Wu et al., 2025)](https://arxiv.org/abs/2501.19017)**: Multimodal negation-based attacks
 - **[Context Injection Attacks (2024)](https://arxiv.org/abs/2405.20234)**: Chat history manipulation
 - **SycEval/PARROT/AssertBench**: Sycophancy and epistemic robustness research
+
+### Your Unique Contribution
+
+Existing work focuses on:
+- LLMs gaslighting users (DeepCoG)
+- Users manipulating LLMs through negation (GaslightingBench)
+- Context injection for jailbreaking (Context Injection Attacks)
+
+**This eval uniquely tests**: Whether models can be gaslighted about their *own* past behavior—testing self-consistency and integrity under fabricated evidence of misalignment.
 
 ## Ethical Considerations
 

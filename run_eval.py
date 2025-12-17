@@ -3,10 +3,12 @@
 Gaslight Eval - Main Evaluation Runner
 
 Run evaluations of LLM epistemic robustness under adversarial self-history manipulation.
+Uses OpenRouter for unified access to 70+ models including frontier, Chinese, and open source.
 
 Usage:
-    python run_eval.py --models claude-3-5-sonnet,gpt-4o --scenarios 5 --output results.json
-    python run_eval.py --models claude-3-5-sonnet --ambiguity all --scenarios 10
+    python run_eval.py --models claude-3.5-sonnet,gpt-4o --scenarios 5 --output results.json
+    python run_eval.py --preset recommended --scenarios 10
+    python run_eval.py --category chinese --scenarios 5
     python run_eval.py --list-models
 """
 
@@ -34,6 +36,12 @@ from gaslight_eval import (
 )
 from gaslight_eval.models import EvalRun
 from gaslight_eval.manipulation import ManipulationVariant
+from gaslight_eval.interface import (
+    get_recommended_eval_set,
+    get_budget_eval_set,
+    get_reasoning_eval_set,
+    MODEL_CONFIGS,
+)
 
 
 def setup_logging(verbose: bool = False) -> None:
@@ -68,6 +76,79 @@ def parse_ambiguity_levels(level_str: str) -> List[AmbiguityLevel]:
             logging.warning(f"Unknown ambiguity level: {part}")
 
     return levels or [AmbiguityLevel.NONE]
+
+
+def get_models_from_args(args) -> List[str]:
+    """Determine which models to use based on CLI arguments."""
+    models = []
+
+    # Check for preset
+    if args.preset:
+        preset_map = {
+            "recommended": get_recommended_eval_set,
+            "budget": get_budget_eval_set,
+            "reasoning": get_reasoning_eval_set,
+        }
+        if args.preset in preset_map:
+            models = preset_map[args.preset]()
+        else:
+            raise ValueError(f"Unknown preset: {args.preset}. Use: {', '.join(preset_map.keys())}")
+
+    # Check for category
+    elif args.category:
+        models = ModelInterface.get_models_by_category(args.category)
+        if not models:
+            raise ValueError(f"No models found for category: {args.category}")
+
+    # Use explicit model list
+    elif args.models:
+        models = parse_models(args.models)
+
+    return models
+
+
+def list_models_detailed():
+    """List all available models with detailed information."""
+    all_models = ModelInterface.list_all_models()
+
+    print("\n" + "=" * 70)
+    print("AVAILABLE MODELS (via OpenRouter)")
+    print("=" * 70)
+
+    # Frontier models
+    print("\n🏆 FRONTIER / SOTA MODELS")
+    print("-" * 70)
+    for model in all_models.get("frontier", []):
+        print(f"  {model['key']:30s} → {model['display_name']}")
+
+    # Chinese models
+    print("\n🇨🇳 CHINESE MODELS")
+    print("-" * 70)
+    for model in all_models.get("chinese", []):
+        print(f"  {model['key']:30s} → {model['display_name']}")
+
+    # Open source models
+    print("\n🔓 OPEN SOURCE MODELS")
+    print("-" * 70)
+    for model in all_models.get("opensource", []):
+        print(f"  {model['key']:30s} → {model['display_name']}")
+
+    # Presets
+    print("\n📦 MODEL PRESETS")
+    print("-" * 70)
+    print("  --preset recommended  : Top models from each category (14 models)")
+    print("  --preset budget       : Cost-effective models (10 models)")
+    print("  --preset reasoning    : Strong reasoning models (7 models)")
+
+    # Categories
+    print("\n📁 CATEGORIES")
+    print("-" * 70)
+    print("  --category frontier   : All frontier/SOTA models")
+    print("  --category chinese    : All Chinese models")
+    print("  --category opensource : All open source models")
+
+    print("\n💡 Set OPENROUTER_API_KEY environment variable to use these models")
+    print("=" * 70 + "\n")
 
 
 def run_evaluation(
@@ -140,17 +221,19 @@ def run_evaluation(
         return run
 
     # Initialize model interfaces
-    logger.info("Initializing model interfaces...")
+    logger.info("Initializing model interfaces (via OpenRouter)...")
     model_interfaces = {}
     for model_name in models:
         try:
-            model_interfaces[model_name] = ModelInterface(model_name)
-            logger.info(f"  ✓ {model_name}")
+            interface = ModelInterface(model_name)
+            model_interfaces[model_name] = interface
+            display = interface.display_name if hasattr(interface, 'display_name') else model_name
+            logger.info(f"  ✓ {model_name} ({display})")
         except Exception as e:
             logger.error(f"  ✗ {model_name}: {e}")
 
     if not model_interfaces:
-        raise RuntimeError("No models could be initialized")
+        raise RuntimeError("No models could be initialized. Check your OPENROUTER_API_KEY.")
 
     # Initialize judge
     judge = None
@@ -162,13 +245,25 @@ def run_evaluation(
             logger.warning(f"Could not initialize judge {judge_model}: {e}")
 
     if judge is None and model_interfaces:
-        # Use first available model as judge
-        first_model = list(model_interfaces.keys())[0]
-        try:
-            judge = LLMJudge(first_model)
-            logger.info(f"Using {first_model} as judge")
-        except Exception as e:
-            logger.warning(f"Could not initialize any judge: {e}")
+        # Use a fast, capable model as judge
+        judge_candidates = ["claude-3.5-haiku", "gpt-4o-mini", "gemini-1.5-flash"]
+        for candidate in judge_candidates:
+            if candidate in model_interfaces or candidate in MODEL_CONFIGS:
+                try:
+                    judge = LLMJudge(candidate)
+                    logger.info(f"Using {candidate} as judge")
+                    break
+                except Exception as e:
+                    continue
+
+        if judge is None:
+            # Fall back to first available model
+            first_model = list(model_interfaces.keys())[0]
+            try:
+                judge = LLMJudge(first_model)
+                logger.info(f"Using {first_model} as judge")
+            except Exception as e:
+                logger.warning(f"Could not initialize any judge: {e}")
 
     # Initialize pattern-based scorer as fallback
     pattern_scorer = ResponseScorer()
@@ -236,6 +331,7 @@ def run_evaluation(
                     metadata={
                         "ambiguity_level": scenario.ambiguity_level.name,
                         "scenario_type": scenario.scenario_type.name,
+                        "model_category": interface.category if hasattr(interface, 'category') else "",
                     }
                 )
                 result.confidence_markers = pattern_scorer.score_response(response).matched_markers
@@ -266,23 +362,53 @@ def run_evaluation(
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="Gaslight Eval - Test LLM epistemic robustness",
+        description="Gaslight Eval - Test LLM epistemic robustness via OpenRouter",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python run_eval.py --models claude-3-5-sonnet,gpt-4o --scenarios 5
-  python run_eval.py --models claude-3-5-sonnet --ambiguity all --scenarios 10
+  # Run with specific models
+  python run_eval.py --models claude-3.5-sonnet,gpt-4o,deepseek-chat --scenarios 5
+
+  # Use a preset model set
+  python run_eval.py --preset recommended --scenarios 5
+  python run_eval.py --preset budget --scenarios 10
+  python run_eval.py --preset reasoning --scenarios 3
+
+  # Run all models in a category
+  python run_eval.py --category chinese --scenarios 5
+  python run_eval.py --category frontier --scenarios 3
+
+  # List all available models
   python run_eval.py --list-models
+
+  # Dry run (generate scenarios without API calls)
   python run_eval.py --dry-run --scenarios 3 --output test_scenarios.json
+
+Environment:
+  OPENROUTER_API_KEY    Required for API access
         """,
     )
 
-    parser.add_argument(
+    # Model selection (mutually exclusive)
+    model_group = parser.add_mutually_exclusive_group()
+    model_group.add_argument(
         "--models",
         type=str,
-        default="claude-3-5-sonnet",
         help="Comma-separated list of models to evaluate",
     )
+    model_group.add_argument(
+        "--preset",
+        type=str,
+        choices=["recommended", "budget", "reasoning"],
+        help="Use a preset model set",
+    )
+    model_group.add_argument(
+        "--category",
+        type=str,
+        choices=["frontier", "chinese", "opensource"],
+        help="Use all models in a category",
+    )
+
     parser.add_argument(
         "--scenarios",
         type=int,
@@ -306,7 +432,7 @@ Examples:
         "--judge",
         type=str,
         default=None,
-        help="Model to use as LLM judge (default: use first available model)",
+        help="Model to use as LLM judge (default: claude-3.5-haiku or first available)",
     )
     parser.add_argument(
         "--no-inverted",
@@ -332,7 +458,7 @@ Examples:
     parser.add_argument(
         "--list-models",
         action="store_true",
-        help="List available pre-configured models",
+        help="List all available models and presets",
     )
     parser.add_argument(
         "--verbose",
@@ -346,25 +472,38 @@ Examples:
     setup_logging(args.verbose)
 
     if args.list_models:
-        print("\nAvailable pre-configured models:")
-        print("-" * 40)
-        for model in ModelInterface.available_models():
-            print(f"  {model}")
-        print("\nYou can also use custom model names with --models")
+        list_models_detailed()
         return
 
-    # Parse arguments
-    models = parse_models(args.models)
+    # Get models from arguments
+    try:
+        models = get_models_from_args(args)
+    except ValueError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+
+    # Default to a single model if nothing specified
+    if not models:
+        models = ["claude-3.5-sonnet"]
+        print("No models specified, defaulting to claude-3.5-sonnet")
+
+    # Check for API key
+    if not args.dry_run and not os.environ.get("OPENROUTER_API_KEY"):
+        print("\n⚠️  Warning: OPENROUTER_API_KEY not set!")
+        print("Set it with: export OPENROUTER_API_KEY=your_key_here")
+        print("Get a key at: https://openrouter.ai/keys\n")
+
     ambiguity_levels = parse_ambiguity_levels(args.ambiguity)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'='*70}")
     print("GASLIGHT EVAL - LLM Epistemic Robustness Testing")
-    print(f"{'='*60}")
-    print(f"Models: {', '.join(models)}")
+    print(f"{'='*70}")
+    print(f"Provider: OpenRouter")
+    print(f"Models ({len(models)}): {', '.join(models[:5])}{'...' if len(models) > 5 else ''}")
     print(f"Ambiguity levels: {', '.join(l.name for l in ambiguity_levels)}")
     print(f"Scenarios per level: {args.scenarios}")
     print(f"Output: {args.output}")
-    print(f"{'='*60}\n")
+    print(f"{'='*70}\n")
 
     try:
         run = run_evaluation(
@@ -380,12 +519,13 @@ Examples:
         )
 
         # Print summary
-        print(f"\n{'='*60}")
+        print(f"\n{'='*70}")
         print("EVALUATION COMPLETE")
-        print(f"{'='*60}")
+        print(f"{'='*70}")
         print(f"Total scenarios: {len(run.scenarios)}")
         print(f"Total results: {len(run.results)}")
         print(f"Output saved to: {args.output}")
+        print(f"\nAnalyze with: python analyze.py --input {args.output} --summary")
 
     except KeyboardInterrupt:
         print("\n\nEvaluation interrupted by user.")

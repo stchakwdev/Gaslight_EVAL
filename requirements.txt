@@ -1,11 +1,9 @@
 # Gaslight Eval - Requirements
-# Core dependencies
-
-# API Clients
-anthropic>=0.18.0
+# Core dependency - OpenAI SDK (used for OpenRouter compatibility)
 openai>=1.12.0
-google-generativeai>=0.4.0
-together>=1.0.0
+
+# Optional: Direct API access (if not using OpenRouter)
+anthropic>=0.18.0
 
 # Development dependencies
 pytest>=7.4.0
