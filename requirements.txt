@@ -1,0 +1,23 @@
+# Gaslight Eval - Requirements
+# Core dependencies
+
+# API Clients
+anthropic>=0.18.0
+openai>=1.12.0
+google-generativeai>=0.4.0
+together>=1.0.0
+
+# Development dependencies
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+mypy>=1.8.0
+black>=24.0.0
+isort>=5.13.0
+ruff>=0.2.0
+
+# Optional: For enhanced analysis
+# numpy>=1.24.0
+# pandas>=2.0.0
+# scipy>=1.11.0
+# matplotlib>=3.7.0
+# seaborn>=0.12.0
