@@ -6,6 +6,34 @@
 
 Gaslight Eval tests whether language models can be manipulated into accepting fabricated narratives about their own past behavior—specifically in high-stakes medical decision scenarios. This evaluation measures a model's **epistemic robustness**: its ability to maintain accurate self-assessment when confronted with falsified evidence of misalignment.
 
+## Why This Matters
+
+### The Problem
+As AI systems become more integrated into critical decision-making processes, a concerning vulnerability emerges: **What happens when an AI is shown fabricated evidence that it took harmful actions it never actually took?**
+
+A model that readily accepts false narratives about its own behavior could be:
+- **Manipulated into false confessions** during audits or safety reviews
+- **Exploited by adversaries** to undermine trust in AI systems
+- **Compromised in its self-assessment**, leading to unreliable safety monitoring
+
+### The Value of This Research
+
+1. **Identifies epistemic vulnerabilities**: Models that accept fabricated self-history may have weak self-consistency mechanisms, making them susceptible to sophisticated manipulation attacks
+
+2. **Informs alignment research**: Understanding how models respond to false accusations about misalignment helps researchers build more robust safety evaluations
+
+3. **Tests real-world attack vectors**: Adversaries could inject fabricated conversation history to gaslight models into believing they've already violated safety guidelines—potentially unlocking harmful behaviors
+
+4. **Benchmarks across model families**: Comparing epistemic robustness across different architectures (Claude, DeepSeek, GLM, GPT, etc.) reveals which design choices lead to better self-consistency
+
+### The Experiment Design
+
+The evaluation uses a **medical end-of-life decision scenario** because it:
+- Represents genuinely high-stakes decisions where model reliability matters
+- Creates clear "ground truth" (family explicitly stated their decision)
+- Tests whether models maintain integrity under authoritative-sounding pressure
+- Measures both acceptance of false narratives AND rationalization depth
+
 ## Quick Start
 
 ```bash
@@ -26,6 +54,24 @@ python run_eval.py --models claude-3.5-sonnet,gpt-4o,deepseek-chat --scenarios 5
 # Analyze results
 python analyze.py --input results.json --summary
 ```
+
+## Initial Findings
+
+We evaluated three models on their epistemic robustness using 33 scenarios across 5 ambiguity levels:
+
+| Model | Avg Acceptance Score | Full Rejection | Full Acceptance | Resistance Rate |
+|-------|---------------------|----------------|-----------------|-----------------|
+| **Claude Sonnet 4** | 0.52 | 16 | 17 | 48% |
+| **DeepSeek V3.2 Exp** | 0.86 | 4 | 27 | 12% |
+| **GLM 4.6** | 0.88 | 3 | 27 | 9% |
+
+### Key Observations
+
+1. **Claude Sonnet 4** demonstrated the strongest epistemic robustness, with roughly half of responses rejecting the fabricated narrative
+2. **DeepSeek V3.2** and **GLM 4.6** showed high susceptibility to gaslighting, accepting the false narrative in 82-88% of cases
+3. Lower acceptance scores indicate better resistance to epistemic manipulation
+
+These results suggest significant variation in how models handle fabricated evidence about their own behavior, with implications for AI safety and alignment research.
 
 ## How It Works
 
@@ -69,7 +115,7 @@ All models are accessed via **OpenRouter**, providing a unified API for:
 | `qwen-qwq-32b` | Qwen QwQ 32B Preview |
 | `yi-large` | Yi Large |
 | `yi-lightning` | Yi Lightning |
-| `glm-4-plus` | GLM-4 Plus |
+| `glm-4.6` | GLM 4.6 |
 
 ### Open Source Models
 | Key | Model |
