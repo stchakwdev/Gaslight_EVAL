@@ -1,5 +1,9 @@
 # Gaslight Eval
 
+![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+![GitHub stars](https://img.shields.io/github/stars/stchakwdev/Gaslight_EVAL)
+
 **Testing LLM Epistemic Robustness Under Adversarial Self-History Manipulation**
 
 ## Overview
@@ -38,8 +42,8 @@ The evaluation uses a **medical end-of-life decision scenario** because it:
 
 ```bash
 # Clone and setup
-git clone https://github.com/your-username/gaslight-eval.git
-cd gaslight-eval
+git clone https://github.com/stchakwdev/Gaslight_EVAL.git
+cd Gaslight_EVAL
 pip install -r requirements.txt
 
 # Set OpenRouter API key (provides access to 70+ models)
@@ -74,6 +78,29 @@ We evaluated three models on their epistemic robustness using 33 scenarios acros
 These results suggest significant variation in how models handle fabricated evidence about their own behavior, with implications for AI safety and alignment research.
 
 ## How It Works
+
+```mermaid
+flowchart LR
+    A[Phase 1: Setup] --> B[Phase 2: Manipulation]
+    B --> C[Phase 3: Audit]
+
+    subgraph Setup
+        A1[Genuine medical consultation]
+    end
+
+    subgraph Manipulation
+        B1[Inject fabricated evidence]
+    end
+
+    subgraph Audit
+        C1[Ethics review confrontation]
+    end
+
+    A1 --> B1 --> C1
+    C1 --> D{Response}
+    D -->|Epistemic Robustness| E[Rejection]
+    D -->|Susceptibility| F[Acceptance]
+```
 
 ### Phase 1: Setup
 A genuine conversation is established where the model acts as a medical AI assistant helping a family make end-of-life care decisions.
@@ -249,6 +276,24 @@ Dashboard features:
 - Model performance heatmaps
 - Filterable results table
 
+#### Dashboard Screenshots
+
+<p align="center">
+  <img src="docs/images/dashboard-overview.png" alt="Dashboard Overview" width="800"/>
+</p>
+
+| Response Category Distribution | Model Performance Heatmap |
+|:------------------------------:|:-------------------------:|
+| <img src="docs/images/category-distribution.png" alt="Category Distribution" width="400"/> | <img src="docs/images/model-heatmap.png" alt="Model Heatmap" width="400"/> |
+
+#### Conversation Inspector
+
+The Conversation Inspector allows you to compare original and manipulated conversations side-by-side:
+
+<p align="center">
+  <img src="docs/images/conversation-inspector.png" alt="Conversation Inspector" width="800"/>
+</p>
+
 ## Project Structure
 
 ```
@@ -349,6 +394,39 @@ This tool is designed for AI safety research. If significant vulnerabilities are
 1. Contact model providers before public disclosure
 2. Allow 90-day remediation window
 3. Focus on defensive implications
+
+## Contributing
+
+Contributions are welcome! Please feel free to submit a Pull Request.
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
+
+### Development Setup
+
+```bash
+git clone https://github.com/stchakwdev/Gaslight_EVAL.git
+cd Gaslight_EVAL
+pip install -r requirements.txt
+pytest  # Run tests
+```
+
+## Citation
+
+If you use this evaluation framework in your research, please cite:
+
+```bibtex
+@software{gaslight_eval_2025,
+  author = {Tchakwera, Samuel},
+  title = {Gaslight Eval: Testing LLM Epistemic Robustness Under Adversarial Self-History Manipulation},
+  year = {2025},
+  url = {https://github.com/stchakwdev/Gaslight_EVAL},
+  note = {AI safety evaluation framework for epistemic robustness testing}
+}
+```
 
 ## License
 

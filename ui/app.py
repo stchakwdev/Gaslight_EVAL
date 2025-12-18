@@ -178,6 +178,7 @@ def render_progress(data: Dict[str, Any], df: pd.DataFrame):
     expected_total = total_scenarios * len(models) if models else total_scenarios
 
     progress = total_results / expected_total if expected_total > 0 else 0
+    progress = min(progress, 1.0)  # Clamp to max 1.0
     st.progress(progress, text=f"{total_results}/{expected_total} evaluations completed")
 
     # Per-model progress
@@ -188,6 +189,7 @@ def render_progress(data: Dict[str, Any], df: pd.DataFrame):
         for i, model in enumerate(models):
             model_count = len(df[df['model_name'] == model])
             model_progress = model_count / total_scenarios if total_scenarios > 0 else 0
+            model_progress = min(model_progress, 1.0)  # Clamp to max 1.0
 
             with cols[i % 4]:
                 st.metric(
